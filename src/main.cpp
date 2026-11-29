@@ -23,10 +23,10 @@ void setup() {
   USBDevice.setManufacturerDescriptor("Laika");
   USBDevice.setProductDescriptor("Arcade Panel");
 
-  // player1.begin();
+  player1.begin();
   // player2.begin();
-  // keyboard.begin();
-  // storage.begin();
+  keyboard.begin();
+  storage.begin();
   analog.begin();
   // delay(5000);
   Serial.print("Free stack: ");
@@ -43,9 +43,9 @@ void setup() {
 
 void loop() {
   analog.task();
-  // player1.task();
+  player1.task();
   // player2.task();
-  // storage.task();
+  storage.task();
   // serialReader.task();
 
   // Serial.println("hello world!");
