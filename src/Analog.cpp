@@ -58,6 +58,45 @@ void releaseButton(hid_gamepad_button_bm_t buttonIndex) {
 #define X_ADJUST 1660
 #define Y_ADJUST 100
 
+// Raw sensor value at full stick travel, and the analog count range used by
+// the HID report.
+#define RAW_FULL_SCALE 18000.0f
+#define ANALOG_MAX 127.0f
+
+// Gate shapes are described by their unit-ball norm. All of these are
+// homogeneous of degree 1, which lets us remap one gate radially onto another.
+enum class GateShape {
+  Diamond, // |x| + |y| <= 1
+  Circle,  // x^2 + y^2 <= 1
+  Square,  // max(|x|, |y|) <= 1
+};
+
+static float gateNorm(float x, float y, GateShape shape) {
+  float ax = fabsf(x);
+  float ay = fabsf(y);
+  switch (shape) {
+  case GateShape::Diamond:
+    return ax + ay;
+  case GateShape::Circle:
+    return sqrtf(x * x + y * y);
+  case GateShape::Square:
+    return fmaxf(ax, ay);
+  }
+  return 0.0f;
+}
+
+// Radially remap a point from the physical gate to the desired analog shape.
+// Directions and relative distance from center are preserved; samples outside
+// the physical gate are clamped to its boundary.
+static void remapGate(float &x, float &y, GateShape from, GateShape to) {
+  float source = gateNorm(x, y, from);
+  if (source > 0.0f) {
+    float scale = fminf(source, 1.0f) / gateNorm(x, y, to);
+    x *= scale;
+    y *= scale;
+  }
+}
+
 void Analog::task() {
 
   sensors_event_t event;
@@ -66,8 +105,15 @@ void Analog::task() {
   float xRawAdjusted = event.magnetic.x + X_ADJUST;
   float yRawAdjusted = -event.magnetic.y + Y_ADJUST;
 
-  int16_t x = xRawAdjusted / 200.0f;
-  int16_t y = yRawAdjusted / 200.0f;
+  // Normalize to [-1, 1] using the same scale the raw values always used.
+  float nx = xRawAdjusted / RAW_FULL_SCALE;
+  float ny = yRawAdjusted / RAW_FULL_SCALE;
+
+  // Square restrictor, mapped to a circular analog range.
+  remapGate(nx, ny, GateShape::Diamond, GateShape::Circle);
+
+  int16_t x = (int16_t)lroundf(nx * ANALOG_MAX);
+  int16_t y = (int16_t)lroundf(ny * ANALOG_MAX);
 
   if (x > 127)
     x = 127;
